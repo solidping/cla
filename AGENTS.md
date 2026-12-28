@@ -17,4 +17,4 @@ The contributor agreement of every SolidPing repository, its check and the signa
 ## Commands
 
 - `node --test`: against a fake GitHub and a real git repository.
-- `actionlint`.
+- `actionlint`: it does not know `job.workflow_sha` yet, ignore that error only.

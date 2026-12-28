@@ -12,8 +12,7 @@ permissions: {}
 env:
   # GitHub accounts and commit emails that do not sign: the owner and the bots.
   CLA_EXEMPT: fclairamb, claude, noreply@anthropic.com, renovate[bot], github-actions[bot]
-  CLA_SHA: ${{ job.workflow_sha }}
-  CLA_SIGNATURES: ${{ github.workspace }}/signatures
+  CLA_SIGNATURES: signatures
 jobs:
   check:
     if: github.event_name == 'pull_request_target'
@@ -37,6 +36,7 @@ jobs:
           persist-credentials: false
       - run: node cla/cla.mjs
         env:
+          CLA_SHA: ${{ job.workflow_sha }}
           GITHUB_TOKEN: ${{ github.token }}
   sign:
     if: >-
@@ -67,4 +67,5 @@ jobs:
           git -C signatures config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           node cla/cla.mjs
         env:
+          CLA_SHA: ${{ job.workflow_sha }}
           GITHUB_TOKEN: ${{ github.token }}
