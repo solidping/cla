@@ -1,0 +1,70 @@
+# The check, called by the workflow `cla.yml` of each repository: see README.md.
+#
+# It runs with a write token on pull requests of forks: never check out or run their code here.
+name: CLA check
+on:
+  workflow_call:
+    secrets:
+      CLA_TOKEN:
+        description: Writes to the branch `cla-signatures` of solidping/cla (Contents, read and write)
+        required: true
+permissions: {}
+env:
+  # GitHub accounts and commit emails that do not sign: the owner and the bots.
+  CLA_EXEMPT: fclairamb, claude, noreply@anthropic.com, renovate[bot], github-actions[bot]
+  CLA_SHA: ${{ job.workflow_sha }}
+  CLA_SIGNATURES: ${{ github.workspace }}/signatures
+jobs:
+  check:
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: solidping/cla
+          ref: ${{ job.workflow_sha }}
+          path: cla
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: solidping/cla
+          ref: cla-signatures
+          path: signatures
+          persist-credentials: false
+      - run: node cla/cla.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+  sign:
+    if: >-
+      github.event_name == 'issue_comment' &&
+      (contains(github.event.comment.body, 'SolidPing CLA') || startsWith(github.event.comment.body, '/cla'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: solidping/cla
+          ref: ${{ job.workflow_sha }}
+          path: cla
+          persist-credentials: false
+      # The only step that sees CLA_TOKEN: git keeps it, to push the signature.
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: solidping/cla
+          ref: cla-signatures
+          path: signatures
+          token: ${{ secrets.CLA_TOKEN }}
+      - run: |
+          git -C signatures config user.name 'github-actions[bot]'
+          git -C signatures config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          node cla/cla.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
