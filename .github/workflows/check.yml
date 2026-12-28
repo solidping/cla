@@ -7,7 +7,7 @@ on:
     secrets:
       CLA_TOKEN:
         description: Writes to the branch `cla-signatures` of solidping/cla (Contents, read and write)
-        required: true
+        required: false # true would also stop the job `check`, which does not need it
 permissions: {}
 env:
   # GitHub accounts and commit emails that do not sign: the owner and the bots.
