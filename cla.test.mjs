@@ -164,6 +164,7 @@ test('a noreply address is found, an unknown author blocks', async () => {
   await open(pull(2, owner, [unlinked('nobody@acme.com')]))
   assert.equal(state(2), 'pending')
   assert.match(github.comments[0].body, /no GitHub account/)
+  assert.doesNotMatch(github.comments[0].body, /we need a signature/)
 })
 
 test('an issue labelled cla takes signatures for past work, another issue does not', async () => {

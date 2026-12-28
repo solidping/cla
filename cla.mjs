@@ -116,7 +116,8 @@ function record({ user: { id, login }, created_at, html_url, body }) {
 
 function message(missing, unknown) {
   if (!missing.length && !unknown.length) return `${MARKER}\nEveryone signed the [CLA](${claUrl}). Thank you!`
-  const parts = [MARKER, `Thank you for this contribution! Before we can merge it, we need a signature.`]
+  const need = missing.length ? 'we need a signature' : 'we need to know who wrote it'
+  const parts = [MARKER, `Thank you for this contribution! Before we can merge it, ${need}.`]
   if (missing.length)
     parts.push(
       `${missing.map((login) => `@${login}`).join(', ')}: please read our [Contributor License Agreement](${claUrl}). ` +
@@ -129,7 +130,8 @@ function message(missing, unknown) {
   if (unknown.length)
     parts.push(
       `The author of these commits has no GitHub account that we can find: ${unknown.map((sha) => sha.slice(0, 8)).join(', ')}. ` +
-        'Add the email address of the commits to your GitHub account, or change their author.',
+        'Add the email address of the commits to your GitHub account, or change their author. ' +
+        `We can then tell who has to sign our [Contributor License Agreement](${claUrl}).`,
     )
   parts.push('To check again, comment `/cla`.')
   return parts.join('\n\n')
