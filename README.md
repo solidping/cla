@@ -8,8 +8,9 @@ products keep for large companies, such as single sign-on (SSO). [Why we ask for
 
 ## How it works
 
-On a pull request, everyone who wrote a commit has to have signed, co-authors included. If someone did not, a bot
-asks them to post a comment, and the commit status `CLA` stays pending until they do. `/cla` in a comment checks again.
+The check starts with the CI of a pull request. Everyone who wrote a commit must have signed, co-authors included. If
+someone did not, a bot asks them to post a comment, and the commit status `CLA` stays pending until they do. `/cla` in a
+comment checks again.
 
 Signatures are files of the branch [`cla-signatures`](https://github.com/solidping/cla/tree/cla-signatures), one per
 person and version of the agreement.
@@ -24,8 +25,9 @@ For work merged before the CLA: open an issue labelled `cla`, and its authors po
    ```yaml
    name: CLA
    on:
-     pull_request_target:
-       types: [opened, reopened, synchronize]
+     workflow_run:
+       workflows: [CI] # the name of a workflow that runs on every pull request
+       types: [requested]
      issue_comment:
        types: [created]
    permissions: {}

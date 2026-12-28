@@ -11,9 +11,9 @@ const server = createServer(async (req, res) => {
   const chunks = []
   for await (const chunk of req) chunks.push(chunk)
   const body = chunks.length ? JSON.parse(Buffer.concat(chunks)) : null
-  const { pathname } = new URL(req.url, 'http://x')
+  const { pathname, searchParams } = new URL(req.url, 'http://x')
   const path = decodeURIComponent(pathname).replace('/repos/acme/board', '')
-  const [status, answer] = route(req.method, path, body) ?? [500, { unexpected: `${req.method} ${path}` }]
+  const [status, answer] = route(req.method, path, body, searchParams) ?? [500, { unexpected: `${req.method} ${path}` }]
   res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(answer))
 })
 await new Promise((ready) => server.listen(0, '127.0.0.1', ready))
@@ -29,7 +29,7 @@ process.env.CLA_EXEMPT = 'owner, claude, noreply@anthropic.com, renovate[bot], g
 delete process.env.GITHUB_GRAPHQL_URL
 const { run, SENTENCE } = await import('./cla.mjs')
 
-function route(method, path, body) {
+function route(method, path, body, query) {
   const is = (m, pattern) => method === m && path.match(pattern)
   let m
   if (github.broken) return [503, {}]
@@ -50,7 +50,10 @@ function route(method, path, body) {
   if (is('POST', /^\/issues\/comments\/\d+\/reactions$/)) return [201, {}]
   if ((m = is('POST', /^\/statuses\/(.+)$/))) return (github.statuses[m[1]] = body), [201, {}]
   if ((m = is('GET', /^\/pulls\/(\d+)$/))) return [200, github.pulls.find((p) => p.number === Number(m[1]))]
-  if (is('GET', /^\/pulls$/)) return [200, github.pulls]
+  if (is('GET', /^\/pulls$/)) {
+    const head = query.get('head')
+    return [200, github.pulls.filter((p) => !head || head === `${p.head.repo.owner.login}:${p.head.ref}`)]
+  }
   if ((m = is('GET', /^\/users\/(.+)$/))) return m[1] === 'dave' ? [200, dave] : [404, {}]
 }
 
@@ -83,12 +86,13 @@ const by = (user, email = `${user.login}@acme.com`) => ({ email, user: { login: 
 const unlinked = (email) => ({ email, user: null })
 
 const pull = (number, user, ...commits) => {
-  const pr = { number, user, state: 'open', head: { sha: `head${number}` } }
+  const pr = { number, user, state: 'open', head: { sha: `head${number}`, ref: `branch${number}`, repo: { id: user.id, owner: user } } }
   github.pulls.push(pr)
   github.commits[number] = commits
   return pr
 }
-const open = (pr) => run('pull_request_target', { pull_request: pr })
+const open = ({ head }) =>
+  run('workflow_run', { workflow_run: { head_branch: head.ref, head_repository: head.repo, pull_requests: [] } })
 const say = (user, body, number, labels) =>
   run('issue_comment', {
     issue: { number, labels: labels ?? [], pull_request: labels ? undefined : {} },
@@ -200,6 +204,12 @@ test('a signature given in one repository counts in the others', async () => {
   clone(process.env.CLA_SIGNATURES)
   await open(pull(2, alice, [by(alice)]))
   assert.equal(state(2), 'success')
+})
+
+test('a pull request from another fork with the same branch name is left alone', async () => {
+  const pr = pull(1, alice, [by(alice)])
+  await open({ head: { ...pr.head, repo: { id: 99, owner: alice } } })
+  assert.equal(state(1), undefined)
 })
 
 test('/cla checks again', async () => {

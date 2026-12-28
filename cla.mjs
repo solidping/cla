@@ -161,7 +161,14 @@ async function check(pr) {
 const normalize = (body) => body.trim().replace(/\s+/g, ' ').replace(/\.$/, '').toLowerCase()
 
 export async function run(name, event) {
-  if (name === 'pull_request_target') return check(event.pull_request)
+  if (name === 'workflow_run') {
+    // For a fork, `workflow_run.pull_requests` is empty: find the pull request by its branch.
+    const { head_repository: from, head_branch: branch } = event.workflow_run
+    const head = encodeURIComponent(`${from.owner.login}:${branch}`)
+    for (const pr of await pages(`/repos/${repo}/pulls?state=open&head=${head}`))
+      if (pr.head.repo?.id === from.id) await check(pr)
+    return
+  }
 
   const { issue, comment } = event
   const signing = normalize(comment.body) === normalize(SENTENCE)

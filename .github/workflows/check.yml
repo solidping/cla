@@ -1,6 +1,7 @@
 # The check, called by the workflow `cla.yml` of each repository: see README.md.
 #
-# It runs with a write token on pull requests of forks: never check out or run their code here.
+# It runs with a write token for pull requests of forks: never check out or run their code here. `workflow_run`
+# starts it because GitHub blocks `pull_request_target` in public repositories, and `pull_request` has no write token.
 name: CLA check
 on:
   workflow_call:
@@ -15,7 +16,7 @@ env:
   CLA_SIGNATURES: signatures
 jobs:
   check:
-    if: github.event_name == 'pull_request_target'
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
