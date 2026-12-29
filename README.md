@@ -3,8 +3,22 @@
 The [Contributor License Agreement](CLA.md) of the [SolidPing](https://github.com/solidping/solidping) projects, and
 the check that asks for it. You sign once, for all of them.
 
-Every feature of SolidPing stays open to everyone, individuals and small companies included, even those that other
-products keep for large companies, such as single sign-on (SSO). [Why we ask for it](CLA.md#why-we-ask-for-it).
+## Why it exists
+
+We want every feature of SolidPing to be available to everyone. There is one product: no "enterprise edition", and no
+feature kept for those who pay, not even single sign-on (SSO).
+
+The money comes from two places instead:
+
+- **The hosted service**, [solidping.io](https://www.solidping.io), for those who prefer not to run SolidPing.
+- **A license for medium and large companies** that host it themselves with more than 30 users. They pay because of their
+  size, and run the same software as everyone else. [Pricing](https://docs.solidping.io/pricing).
+
+Today we can only ask for that license: under the AGPL, anyone may use SolidPing for free, whatever their size. To
+require it in later versions, we must be able to publish them under other terms, and that takes the permission of
+everyone who wrote a part of them. The CLA gives us that permission. In return, contributors keep their copyright, and
+what they contributed stays available under its open source license.
+[More in the agreement](CLA.md#why-we-ask-for-it).
 
 ## How it works
 
