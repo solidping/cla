@@ -1,5 +1,5 @@
-// Checks that everyone who wrote a pull request signed CLA.md, and records the signatures. No dependency.
-// Run by .github/workflows/check.yml: it never reads or runs a file of the pull request.
+// Checks that everyone who wrote an open pull request of the organization signed CLA.md, and records the signatures.
+// Run every few minutes by .github/workflows/cla.yml: it never reads or runs a file of a pull request. No dependency.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -7,21 +7,21 @@ import { dirname, join } from 'node:path'
 
 export const SENTENCE = 'I have read the SolidPing CLA and I agree to it.'
 const MARKER = '<!-- solidping-cla -->'
-const BOT = 'github-actions[bot]'
 
 const { env } = process
 const api = env.GITHUB_API_URL ?? 'https://api.github.com'
-const repo = env.GITHUB_REPOSITORY
-// A clone of the branch `cla-signatures`, shared by all the repositories.
+const bot = env.CLA_BOT
+// A clone of the branch `cla-signatures`.
 const store = env.CLA_SIGNATURES
 const exempt = new Set((env.CLA_EXEMPT ?? '').toLowerCase().split(/[\s,]+/).filter(Boolean))
 
 const text = readFileSync(new URL('CLA.md', import.meta.url), 'utf8')
 const version = text.match(/^Version ([\w.-]+)$/m)[1]
-// The exact text people sign, not the latest one.
-const claUrl = `https://github.com/solidping/cla/blob/${env.CLA_SHA}/CLA.md`
+// The commit of that text: people sign it, not whatever `main` holds later.
+let claUrl
+let claDate
 
-// Answers null for a status in `allow`. Any other error stops the run: no status, so nothing merges.
+// Answers null for a status in `allow`.
 async function call(method, path, { body, allow = [] } = {}) {
   const url = path.startsWith('http') ? path : api + path
   const res = await fetch(url, {
@@ -34,17 +34,18 @@ async function call(method, path, { body, allow = [] } = {}) {
   return res.status === 204 ? null : res.json()
 }
 
-async function pages(path) {
+async function pages(path, key) {
   const all = []
   for (let page = 1; ; page++) {
-    const list = await call('GET', `${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`)
+    const answer = await call('GET', `${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`)
+    const list = key ? answer[key] : answer
     all.push(...list)
     if (list.length < 100) return all
   }
 }
 
 // The authors of the commits, "Co-authored-by" lines included: GitHub links both to accounts.
-async function commitAuthors(number) {
+async function commitAuthors(repo, number) {
   const query = `query($owner: String!, $name: String!, $number: Int!, $after: String) {
     repository(owner: $owner, name: $name) { pullRequest(number: $number) {
       commits(first: 100, after: $after) {
@@ -67,12 +68,12 @@ async function commitAuthors(number) {
 }
 
 // Who has to sign: { people: Map(id -> login), unknown: commits whose author has no GitHub account }.
-async function signers(pr) {
+async function signers(repo, pr) {
   const people = new Map()
   const unknown = new Set()
   const add = (id, login) => exempt.has(login.toLowerCase()) || people.set(id, login)
   add(pr.user.id, pr.user.login)
-  for (const { sha, email, user } of await commitAuthors(pr.number)) {
+  for (const { sha, email, user } of await commitAuthors(repo, pr.number)) {
     if (user) {
       add(user.databaseId, user.login)
       continue
@@ -95,22 +96,18 @@ const file = (id) => `signatures/${version}/${id}.json`
 const signed = (id) => existsSync(join(store, file(id)))
 const git = (...args) => execFileSync('git', args, { cwd: store, stdio: 'inherit' })
 
+// Pushed at once. When that fails the whole run stops: a signature that is not saved must unblock nothing, anywhere.
 function record({ user: { id, login }, created_at, html_url, body }) {
-  if (signed(id)) return
   const sha256 = createHash('sha256').update(text).digest('hex')
   const signature = { id, login, date: created_at, version, cla: claUrl, sha256, comment: html_url, text: body.trim() }
   mkdirSync(dirname(join(store, file(id))), { recursive: true })
   writeFileSync(join(store, file(id)), `${JSON.stringify(signature, null, 2)}\n`)
   git('add', file(id))
   git('commit', '--quiet', '-m', `${login} signed the CLA ${version}`)
-  // Somebody else can sign at the same time: the one who loses the race tries again.
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return git('push', '--quiet', 'origin', 'HEAD:cla-signatures')
-    } catch (error) {
-      if (attempt === 5) throw error
-      git('pull', '--quiet', '--rebase', 'origin', 'cla-signatures')
-    }
+  try {
+    git('push', '--quiet', 'origin', 'HEAD:cla-signatures')
+  } catch (cause) {
+    throw Object.assign(new Error('the signature is not saved', { cause }), { fatal: true })
   }
 }
 
@@ -133,60 +130,85 @@ function message(missing, unknown) {
         'Add the email address of the commits to your GitHub account, or change their author. ' +
         `We can then tell who has to sign our [Contributor License Agreement](${claUrl}).`,
     )
-  parts.push('To check again, comment `/cla`.')
+  parts.push('I look again every few minutes.')
   return parts.join('\n\n')
 }
 
-async function check(pr) {
-  const { people, unknown } = await signers(pr)
-  const missing = []
-  for (const [id, login] of people) if (!signed(id)) missing.push(login)
+const normalize = (body) => body.trim().replace(/\s+/g, ' ').replace(/\.$/, '').toLowerCase()
+// Who can write in a repository can edit the comments of others: an edited comment signs nothing. Neither does one
+// older than the text: it agreed to another one.
+const signs = ({ body, created_at, updated_at }) =>
+  normalize(body) === normalize(SENTENCE) && created_at === updated_at && new Date(created_at) >= claDate
+
+// Records the signatures given in the comments of a pull request or of an issue, by the people `expected`.
+async function collect(repo, number, expected) {
+  for (const comment of await pages(`/repos/${repo}/issues/${number}/comments`)) {
+    if (!comment.user || !signs(comment) || signed(comment.user.id) || !expected(comment.user.id)) continue
+    record(comment)
+    console.log(`${repo}#${number}: ${comment.user.login} signed`)
+    await call('POST', `/repos/${repo}/issues/comments/${comment.id}/reactions`, { body: { content: '+1' } })
+  }
+}
+
+async function report(repo, pr, { people, unknown }) {
+  const missing = [...people].filter(([id]) => !signed(id)).map(([, login]) => login)
   const ok = !missing.length && !unknown.length
-
-  const comments = await pages(`/repos/${repo}/issues/${pr.number}/comments`)
-  const ours = comments.find((c) => c.user?.login === BOT && c.body.startsWith(MARKER))
-  const body = message(missing, unknown)
-  if (ours && ours.body !== body) await call('PATCH', `/repos/${repo}/issues/comments/${ours.id}`, { body: { body } })
-  if (!ours && !ok) await call('POST', `/repos/${repo}/issues/${pr.number}/comments`, { body: { body } })
-
   const description = ok
     ? 'Signed by everyone who has to'
     : missing.length
       ? `Waiting for the signature of ${missing.join(', ')}`
       : 'A commit has an unknown author'
-  await call('POST', `/repos/${repo}/statuses/${pr.head.sha}`, {
-    body: { context: 'CLA', state: ok ? 'success' : 'pending', description: description.slice(0, 140), target_url: claUrl },
-  })
-  console.log(`#${pr.number}: ${description}`)
+  const status = { context: 'CLA', state: ok ? 'success' : 'pending', description: description.slice(0, 140), target_url: claUrl }
+  const { statuses } = await call('GET', `/repos/${repo}/commits/${pr.head.sha}/status?per_page=100`)
+  const same = (s) => ['context', 'state', 'description', 'target_url'].every((key) => s[key] === status[key])
+  if (statuses.some(same)) return
+
+  // The status comes last: if the comment fails, the next run does both again.
+  const comments = await pages(`/repos/${repo}/issues/${pr.number}/comments`)
+  const ours = comments.find((c) => c.user?.login === bot && c.body.startsWith(MARKER))
+  const body = message(missing, unknown)
+  if (ours && ours.body !== body) await call('PATCH', `/repos/${repo}/issues/comments/${ours.id}`, { body: { body } })
+  if (!ours && !ok) await call('POST', `/repos/${repo}/issues/${pr.number}/comments`, { body: { body } })
+  await call('POST', `/repos/${repo}/statuses/${pr.head.sha}`, { body: status })
+  console.log(`${repo}#${pr.number}: ${description}`)
 }
 
-const normalize = (body) => body.trim().replace(/\s+/g, ' ').replace(/\.$/, '').toLowerCase()
-
-export async function run(name, event) {
-  if (name === 'workflow_run') {
-    // For a fork, `workflow_run.pull_requests` is empty: find the pull request by its branch.
-    const { head_repository: from, head_branch: branch } = event.workflow_run
-    const head = encodeURIComponent(`${from.owner.login}:${branch}`)
-    for (const pr of await pages(`/repos/${repo}/pulls?state=open&head=${head}`))
-      if (pr.head.repo?.id === from.id) await check(pr)
-    return
+// Answers false when something failed: the rest is checked anyway, and the next run tries again.
+export async function run() {
+  let ok = true
+  const attempt = async (what, work) => {
+    try {
+      await work()
+    } catch (error) {
+      if (error.fatal) throw error
+      ok = false
+      console.error(`${what}: ${error.stack}`)
+    }
   }
 
-  const { issue, comment } = event
-  const signing = normalize(comment.body) === normalize(SENTENCE)
-  if (!signing && comment.body.trim() !== '/cla') return
-  const pr = issue.pull_request && (await call('GET', `/repos/${repo}/pulls/${issue.number}`))
-  if (signing) {
-    // On an issue labelled `cla`, anyone can sign, for what they contributed before.
-    const expected = pr ? (await signers(pr)).people.has(comment.user.id) : issue.labels.some((l) => l.name === 'cla')
-    if (!expected) return console.log(`${comment.user.login} has nothing to sign here`)
-    record(comment)
-    await call('POST', `/repos/${repo}/issues/comments/${comment.id}/reactions`, { body: { content: '+1' } })
-    for (const other of await pages(`/repos/${repo}/pulls?state=open`))
-      if (other.user.id === comment.user.id && other.number !== issue.number) await check(other)
+  const [{ sha, commit }] = await call('GET', '/repos/solidping/cla/commits?path=CLA.md&per_page=1')
+  claUrl = `https://github.com/solidping/cla/blob/${sha}/CLA.md`
+  claDate = new Date(commit.committer.date)
+
+  // Every signature first: one given in a repository counts in all the others.
+  const pulls = []
+  const repos = await pages('/installation/repositories', 'repositories')
+  for (const { full_name: repo, private: hidden, archived, has_issues } of repos) {
+    if (hidden || archived) continue
+    await attempt(repo, async () => {
+      // On an issue labelled `cla`, anyone can sign, for what they contributed before.
+      const issues = has_issues ? await pages(`/repos/${repo}/issues?state=open&labels=cla`) : []
+      for (const issue of issues) if (!issue.pull_request) await collect(repo, issue.number, () => true)
+      for (const pr of await pages(`/repos/${repo}/pulls?state=open`))
+        await attempt(`${repo}#${pr.number}`, async () => {
+          const who = await signers(repo, pr)
+          if ([...who.people.keys()].some((id) => !signed(id))) await collect(repo, pr.number, (id) => who.people.has(id))
+          pulls.push([repo, pr, who])
+        })
+    })
   }
-  if (pr?.state === 'open') await check(pr)
+  for (const [repo, pr, who] of pulls) await attempt(`${repo}#${pr.number}`, () => report(repo, pr, who))
+  return ok
 }
 
-if (process.argv[1] === import.meta.filename)
-  await run(env.GITHUB_EVENT_NAME, JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')))
+if (process.argv[1] === import.meta.filename && !(await run())) process.exitCode = 1

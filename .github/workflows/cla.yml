@@ -1,19 +1,43 @@
-# This repository asks for its own CLA. Another repository uses the file given in README.md instead.
+# Checks the open pull requests of every public repository of the organization: see README.md.
 name: CLA
 on:
-  workflow_run:
-    workflows: [CLA start]
-    types: [requested]
-  issue_comment:
-    types: [created]
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
 permissions: {}
+concurrency: cla # one at a time: each run pushes signatures
 jobs:
-  cla:
-    uses: ./.github/workflows/check.yml
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
-      contents: read
-      issues: write
-      pull-requests: write
-      statuses: write
-    secrets:
-      CLA_TOKEN: ${{ secrets.CLA_TOKEN }}
+      contents: write # pushes to the branch `cla-signatures`
+      id-token: write # proves to the app that this workflow is the one it trusts: there is no key
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          path: cla
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: cla-signatures
+          path: signatures
+      - uses: actions/create-github-app-token@v3.5.0
+        id: app
+        with:
+          client-id: ${{ vars.CLA_APP_CLIENT_ID }}
+          owner: ${{ github.repository_owner }} # every repository the app is installed on, not only this one
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: write
+          permission-statuses: write
+      - run: |
+          git -C signatures config user.name 'github-actions[bot]'
+          git -C signatures config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          node cla/cla.mjs
+        env:
+          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
+          CLA_BOT: ${{ steps.app.outputs.app-slug }}[bot]
+          CLA_SIGNATURES: signatures
+          # GitHub accounts and commit emails that do not sign: the owner and the bots.
+          CLA_EXEMPT: fclairamb, claude, noreply@anthropic.com, renovate[bot], github-actions[bot]
