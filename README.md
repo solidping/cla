@@ -19,14 +19,16 @@ For work merged before the CLA: open an issue labelled `cla`, and its authors po
 
 ## Add it to a repository
 
-Copy this file to `.github/workflows/cla.yml`. It is the same in every repository:
+Copy two files to `.github/workflows/`. They are the same in every repository, whatever its CI:
+
+- [`cla-start.yml`](.github/workflows/cla-start.yml), unchanged.
+- `cla.yml`:
 
 ```yaml
 name: CLA
 on:
-  pull_request:
-  workflow_run: # the run of `pull_request` has no write token: it only starts this one, which has
-    workflows: [CLA]
+  workflow_run:
+    workflows: [CLA start]
     types: [requested]
   issue_comment:
     types: [created]

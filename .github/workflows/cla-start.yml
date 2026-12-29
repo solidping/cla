@@ -1,0 +1,9 @@
+# Starts `cla.yml` for each pull request, forks included: a run of `pull_request` has no write token, that one has.
+name: CLA start
+on: pull_request
+permissions: {}
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "The workflow CLA checks the signatures."

@@ -1,9 +1,8 @@
 # This repository asks for its own CLA. Another repository uses the file given in README.md instead.
 name: CLA
 on:
-  pull_request:
-  workflow_run: # the run of `pull_request` has no write token: it only starts this one, which has
-    workflows: [CLA]
+  workflow_run:
+    workflows: [CLA start]
     types: [requested]
   issue_comment:
     types: [created]
