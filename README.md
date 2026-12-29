@@ -8,7 +8,7 @@ products keep for large companies, such as single sign-on (SSO). [Why we ask for
 
 ## How it works
 
-The check starts with the CI of a pull request. Everyone who wrote a commit must have signed, co-authors included. If
+The check starts with each push to a pull request. Everyone who wrote a commit must have signed, co-authors included. If
 someone did not, a bot asks them to post a comment, and the commit status `CLA` stays pending until they do. `/cla` in a
 comment checks again.
 
@@ -19,32 +19,31 @@ For work merged before the CLA: open an issue labelled `cla`, and its authors po
 
 ## Add it to a repository
 
-1. Give the repository access to the organization secret `CLA_TOKEN`.
-2. Add `.github/workflows/cla.yml`:
+Copy this file to `.github/workflows/cla.yml`. It is the same in every repository:
 
-   ```yaml
-   name: CLA
-   on:
-     workflow_run:
-       workflows: [CI] # the name of a workflow that runs on every pull request
-       types: [requested]
-     issue_comment:
-       types: [created]
-   permissions: {}
-   jobs:
-     cla:
-       uses: solidping/cla/.github/workflows/check.yml@v1
-       permissions:
-         contents: read
-         issues: write
-         pull-requests: write
-         statuses: write
-       secrets:
-         CLA_TOKEN: ${{ secrets.CLA_TOKEN }}
-   ```
+```yaml
+name: CLA
+on:
+  pull_request:
+  workflow_run: # the run of `pull_request` has no write token: it only starts this one, which has
+    workflows: [CLA]
+    types: [requested]
+  issue_comment:
+    types: [created]
+permissions: {}
+jobs:
+  cla:
+    uses: solidping/cla/.github/workflows/check.yml@v1
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      statuses: write
+    secrets:
+      CLA_TOKEN: ${{ secrets.CLA_TOKEN }}
+```
 
-3. Mention the CLA in its `CONTRIBUTING.md`.
-4. Once a pull request got the status `CLA`, make it required on the default branch.
+To block the merge until everyone signed, make the status `CLA` required on the default branch.
 
 ## Maintain it
 
