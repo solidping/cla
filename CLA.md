@@ -6,7 +6,8 @@ You keep the copyright of what you contribute. This agreement gives us the right
 licenses than the project's, for example to sell a commercial license. In return, we commit to keep
 publishing it under the project's open source license too.
 
-It is between you and **WEBINGENIA SARL** (France, SIREN 519 411 680), the publisher of SolidPing ("we", "us").
+It is between you and **Florent Clairambault** (France), the main author of SolidPing ("we", "us"). He can transfer
+it, for example to a company that publishes SolidPing: that company is then bound by the same commitments.
 
 ## Why we ask for it
 
