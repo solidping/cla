@@ -12,9 +12,10 @@ it, for example to a company that publishes SolidPing: that company is then boun
 ## Why we ask for it
 
 **Every feature stays open to everyone**, individuals and small companies included. That goes for the features that
-other products keep for large companies, such as single sign-on (SSO). There is no "enterprise edition".
+other products keep for large companies, such as single sign-on (SSO). There is one product, and no "enterprise edition".
 
-We want the companies that use SolidPing the most to fund it:
+The hosted service funds SolidPing. We also want the medium and large companies that host it themselves to pay for a
+license:
 
 - **Companies where more than 30 people use SolidPing.** Today we [ask them to pay a license](https://docs.solidping.io/pricing),
   and the AGPL lets them refuse. This agreement lets us offer later versions under terms that require it.
