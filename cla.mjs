@@ -1,5 +1,5 @@
 // Checks that everyone who wrote an open pull request of the organization signed CLA.md, and records the signatures.
-// Run every few minutes by .github/workflows/cla.yml: it never reads or runs a file of a pull request. No dependency.
+// Run by .github/workflows/cla.yml: it never reads or runs a file of a pull request. No dependency.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -130,7 +130,7 @@ function message(missing, unknown) {
         'Add the email address of the commits to your GitHub account, or change their author. ' +
         `We can then tell who has to sign our [Contributor License Agreement](${claUrl}).`,
     )
-  parts.push('I look again every few minutes.')
+  parts.push('I usually check again within a few minutes, or about an hour at most.')
   return parts.join('\n\n')
 }
 
