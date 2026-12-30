@@ -130,7 +130,7 @@ function message(missing, unknown) {
         'Add the email address of the commits to your GitHub account, or change their author. ' +
         `We can then tell who has to sign our [Contributor License Agreement](${claUrl}).`,
     )
-  parts.push('I usually check again within a few minutes, or about an hour at most.')
+  parts.push('I usually check again within a few minutes, sometimes within a few hours.')
   return parts.join('\n\n')
 }
 
