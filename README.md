@@ -23,9 +23,9 @@ terms are in [the agreement](CLA.md).
 
 ## How it works
 
-Every few minutes, the workflow [`cla.yml`](.github/workflows/cla.yml) looks at the open pull requests of every public
-repository of the organization, as the GitHub App "SolidPing CLA". **The other repositories need no file and no
-setting**, new ones included.
+The workflow [`cla.yml`](.github/workflows/cla.yml) looks at the open pull requests of every public repository of the
+organization, as the GitHub App "SolidPing CLA". It runs a minute or so after a pull request changes or someone
+comments, and every hour in any case. **The other repositories need no file and no setting**, new ones included.
 
 - Everyone who wrote a commit must have signed, co-authors included. If someone did not, the app asks them to post a
   comment, and the commit status `CLA` stays pending until they do.
@@ -41,7 +41,9 @@ To block the merge until everyone signed, make the status `CLA` required on the 
 - A change of `CLA.md` applies from the next run. A new `Version` in it means that everyone signs again: only for a
   change of meaning.
 - The accounts that do not sign are in `CLA_EXEMPT`, in `cla.yml`.
-- GitHub runs scheduled workflows late when it is busy. `gh workflow run cla.yml --repo solidping/cla` runs it now.
+- A webhook of the organization sends pull requests and comments to our [ntfy](https://ntfy.sh) server, and a script
+  subscribed to it starts the workflow. If either is down, the hourly schedule does the work. GitHub can run it late.
+- `gh workflow run cla.yml --repo solidping/cla` runs it now.
 - GitHub disables the schedule after 60 days without a commit in this repository, and sends an email before. Turn it
   back on in the tab Actions.
 
